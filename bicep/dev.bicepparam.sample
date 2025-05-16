@@ -1,0 +1,4 @@
+using 'main.bicep'
+
+// environment specific values
+param publicCertData = ''
