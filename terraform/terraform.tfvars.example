@@ -1,4 +1,0 @@
-tenant_id           = "<your_tenant_id>"  # az account show --query tenantId -o tsv
-location            = "japaneast"
-resource_group_name = "pocpp"
-subscription_id     = "<your_subscription_id>" # az account show --query id -o tsv
