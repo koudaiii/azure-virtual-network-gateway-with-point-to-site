@@ -1,0 +1,6 @@
+// Parameters for Azure VPN Gateway with Point-to-Site (P2S) Configuration
+using 'main.bicep'
+
+// Certificate Configuration (Base64 encoded root certificate data)
+// This should be replaced with your actual root certificate data
+param rootCertificateData = ''

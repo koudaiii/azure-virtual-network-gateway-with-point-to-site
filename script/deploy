@@ -1,0 +1,211 @@
+#!/bin/bash
+
+# Azure VPN Gateway with Point-to-Site (P2S) Deployment Script
+# This script deploys Azure VPN Gateway using Azure Verified Modules (AVM) Bicep templates
+
+set -e
+
+SUFFIX="$(date +%Y%m%d%H%M%S)"
+RESOURCE_GROUP_NAME="rg-$SUFFIX"
+LOCATION="japaneast"
+CERT_DIR="./certificates"
+CERT_DATA="${CERT_DATA:-}"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Function to print colored output
+print_status() {
+    echo -e "${BLUE}[INFO]${NC} $1"
+}
+
+print_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
+}
+
+print_warning() {
+    echo -e "${YELLOW}[WARNING]${NC} $1"
+}
+
+print_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# Function to check prerequisites
+check_prerequisites() {
+    print_status "Checking prerequisites..."
+    
+    # Check if Azure CLI is installed
+    if ! command -v az &> /dev/null; then
+        print_error "Azure CLI is not installed. Please install it first."
+        exit 1
+    fi
+    
+    # Check if Bicep CLI is installed
+    if ! az bicep version &> /dev/null; then
+        print_error "Bicep CLI is not installed. Please install it first."
+        exit 1
+    fi
+    
+    # Check if user is logged in to Azure
+    if ! az account show &> /dev/null; then
+        print_error "You are not logged in to Azure. Please run 'az login' first."
+        exit 1
+    fi
+    
+    # Check if bicepparam file exists
+    if [ ! -f "main.bicepparam" ]; then
+        print_warning "Bicep parameters file 'main.bicepparam' not found. Using sample parameters."
+        if [ -f "main.bicepparam.sample" ]; then
+            cp main.bicepparam.sample main.bicepparam
+            print_success "Sample parameters file copied to 'main.bicepparam'."
+        else
+            print_error "Sample parameters file 'main.bicepparam.sample' not found. Please create it."
+            exit 1
+        fi
+    else
+        print_success "Bicep parameters file 'main.bicepparam' found."
+    fi
+
+    print_success "Prerequisites check completed."
+}
+
+# Function to validate template
+validate_template() {
+    print_status "Validating Bicep template..."
+    
+    if [ -z "$CERT_DATA" ]; then
+        print_error "Certificate data is required. Please set CERT_DATA environment variable."
+        exit 1
+    fi
+    
+    az deployment group validate \
+        --resource-group $RESOURCE_GROUP_NAME \
+        --template-file main.bicep \
+        --parameters main.bicepparam \
+        --parameters rootCertificateData="$CERT_DATA" \
+        --output table
+    
+    if [ $? -eq 0 ]; then
+        print_success "Template validation completed successfully."
+    else
+        print_error "Template validation failed."
+        exit 1
+    fi
+}
+
+# Function to deploy template
+deploy_template() {
+    local deployment_name="vpn-gateway-deployment-$(date +%Y%m%d-%H%M%S)"
+    
+    print_status "Starting deployment: $deployment_name"
+    print_status "This may take 30-45 minutes to complete..."
+    
+    az deployment group create \
+        --name "$deployment_name" \
+        --resource-group $RESOURCE_GROUP_NAME \
+        --template-file main.bicep \
+        --parameters main.bicepparam \
+        --parameters rootCertificateData="$CERT_DATA" \
+        --output table
+    
+    if [ $? -eq 0 ]; then
+        print_success "Deployment completed successfully!"
+        print_status "Deployment name: $deployment_name"
+    else
+        print_error "Deployment failed."
+        exit 1
+    fi
+}
+
+# Function to show deployment outputs
+show_outputs() {
+    print_status "Retrieving deployment outputs..."
+    
+    local latest_deployment=$(az deployment list --query "[?contains(name, 'vpn-gateway-deployment')].name" -o tsv | head -1)
+    
+    if [ -n "$latest_deployment" ]; then
+        az deployment show --name "$latest_deployment" --query properties.outputs --output table
+    else
+        print_warning "No deployment outputs found."
+    fi
+}
+
+# Function to show next steps
+show_next_steps() {
+    print_success "VPN Gateway deployment completed!"
+    echo ""
+    print_status "Next steps:"
+    echo "1. Download VPN client configuration from Azure Portal"
+    echo "2. Install client certificate on your device"
+    echo "3. Configure VPN client using downloaded configuration"
+    echo "4. Test VPN connection"
+    echo ""
+    print_status "For detailed instructions, see README.md"
+}
+
+create_resource_group() {
+    print_status "Creating resource group: $resource_group_name in $location..."
+    
+    az group create --name $RESOURCE_GROUP_NAME --location $LOCATION --output table
+    
+    if [ $? -eq 0 ]; then
+        print_success "Resource group created successfully."
+    else
+        print_error "Failed to create resource group."
+        exit 1
+    fi
+}
+
+az_login() {
+    print_status "Logging in to Azure..."
+    
+    if ! az login --output none; then
+        print_error "Azure login failed. Please check your credentials."
+        exit 1
+    fi
+    
+    print_success "Logged in to Azure successfully."
+}
+
+# Main execution
+main() {
+    echo "=========================================="
+    echo "Azure VPN Gateway P2S Deployment Script"
+    echo "=========================================="
+    echo ""
+    
+    # Check if certificate data is provided
+    if [ -r "$CERT_DIR/root-cert-data.txt" ]; then
+        CERT_DATA=$(tr -d '\n' < "$CERT_DIR/root-cert-data.txt")
+    else
+        CERT_DATA="$CERT_DATA"
+    fi
+
+    if [ -z "$CERT_DATA" ]; then
+        print_warning "Certificate data not provided."
+        echo "Please set the CERT_DATA environment variable with your Base64 encoded root certificate data."
+        echo ""
+        echo "Example:"
+        echo "CERT_DATA=\"MIICxjCCAa4CAQAwDQYJKoZIhvcNAQELBQAwEzERMA8GA1UEAwwIUDJTUm9vdENlcnQwHhcNMjQwMTA...\" script/deploy.sh"
+        echo "Or create a file at $CERT_DIR/root-cert-data.txt with the Base64 encoded data."
+        echo ""
+        echo "Then run this script again."
+        exit 1
+    fi
+    
+    check_prerequisites
+    az_login
+    create_resource_group
+    validate_template
+    deploy_template
+    show_outputs
+    show_next_steps
+}
+
+# Run main function
+main "$@"
