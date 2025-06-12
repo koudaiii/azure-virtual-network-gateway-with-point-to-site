@@ -38,3 +38,6 @@ terraform.rc
 
 # Ignore bicepparam files
 *.bicepparam
+
+# Ignore certificate files
+certificates/*cert*
