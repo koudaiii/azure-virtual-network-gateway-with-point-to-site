@@ -2,6 +2,8 @@
 
 Azure VPN GatewayのPoint-to-Site (P2S) 構成をAzure Verified Modules (AVM) のBicepテンプレートを使用して作成します。
 
+![](image.png)
+
 ## アーキテクチャ概要
 
 ```
